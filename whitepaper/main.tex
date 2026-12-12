@@ -1200,7 +1200,7 @@ The compiled SNARK is succinct (proof size and verification time polylogarithmic
 BaseFold is an IOPP for constrained Reed--Solomon codes (Arnon, Chiesa, Fenzi, and Yogev~\cite[\S 4.1]{Arnon:2025aa}). The original construction is due to Zeilberger, Chen, and Fisch~\cite{Zeilberger:2024aa}; we use the binary-field adaptation of Diamond and Posen~\cite{Diamond:2024ab}, with encoding via the additive number-theoretic transform (NTT) of Lin, Chung, and Han~\cite{Lin:2014aa}. Tightened soundness analyses are given by Haböck~\cite{Habock:2024ab}.
 
 \paragraph{Setup.}
-Fix a power-of-two rate parameter $\mathcal{R} \geq 2$ and a nested chain of additive $\FF{2}$-linear subspaces $E_0 \subset E_1 \subset \cdots \subset E_n \subset K$, where each $E_k$ has dimension $k + \log_2 \mathcal{R}$.
+Fix a power-of-two rate parameter $\mathcal{R} \geq 2$ with $n+\log_2\mathcal{R} \leq 128$. Use a Gao--Mateer basis $(\beta_0,\ldots,\beta_{127})$ of $K$ over $\FF{2}$ with $\beta_0=1$ and $\beta_{j+1}^2+\beta_{j+1}=\beta_j$ for $0\leq j<127$. Write $V_d$ for the span of the first $d$ basis elements, ordered by little-endian coordinates, so index $\sum_{j<d} b_j 2^j$ represents $\sum_{j<d} b_j\beta_j$. The nested evaluation domains are $E_k \coloneqq V_{k+\log_2\mathcal{R}}$ for $0\leq k\leq n$.
 
 The encoding map $\textsf{Enc}_k \colon K^{2^k} \to K^{|E_k|}$ takes an oracle $\pi \colon \BB_k \to K$ to its evaluation on $E_k$ of the polynomial
 \[
@@ -1243,11 +1243,14 @@ The Lin--Chung--Han additive NTT exhibits a clean zero-pad/duplicate corresponde
 
 \begin{theorem}[LCH NTT zero-pad correspondence]
 \label{thm:lch-ntt-zeropad}
-For all $\mu, \eta \geq 0$ and any coefficient vector $a \in K^{2^\mu}$ with respect to the novel polynomial basis of \S\ref{sec:basefold},
+Let $\textsf{NTT}_d$ denote evaluation on $V_d$ in the order of \S\ref{sec:basefold}. For $\mu,\eta \geq 0$ with $\mu+\eta \leq 128$ and any coefficient vector $a \in K^{2^\mu}$ in the novel polynomial basis,
 \[
   \textsf{NTT}_{\mu + \eta}\bigl( \textsf{ZeroPadLSB}_\eta(a) \bigr) = \textsf{Duplicate}_\eta\bigl( \textsf{NTT}_\mu(a) \bigr).
 \]
 \end{theorem}
+\begin{proof}
+Write $p(x) = x^2+x$. By the basis recurrence, $p$ drops the low index bit. Its $j$-fold iterate $p^{\circ j}$ is the monic subspace polynomial of $V_j$, since it has degree $2^j$ and vanishes on all $2^j$ elements of $V_j$. The novel basis polynomial $X_i$ is the product of these subspace polynomials over the set bits $j$ of $i$. Thus $X_{2i}(x)=X_i(p(x))$. Iterating $\eta$ times gives the claimed duplication.
+\end{proof}
 
 Now fix an oracle $\pi \colon \BB_n \to K$ with $n \leq \boldsymbol{\ell}$, identified with its value vector in $K^{2^n}$ when applying the operators. Its lift $\textsf{ZeroPadMSB}_{\boldsymbol{\ell} - n}(\pi) \colon \BB_{\boldsymbol{\ell}} \to K$ has multilinear extension
 \begin{equation}
@@ -1261,11 +1264,11 @@ The bit-reversed indexing of \S\ref{sec:basefold} turns end-padding on the hyper
   \textsf{Enc}_{\boldsymbol{\ell}}\bigl( \textsf{ZeroPadMSB}_{\boldsymbol{\ell} - n}(\pi) \bigr) = \textsf{Duplicate}_{\boldsymbol{\ell} - n}\bigl( \textsf{Enc}_n(\pi) \bigr).
   \label{eq:lifted-basefold-identity}
 \end{equation}
-The lifted codeword is therefore the original codeword with each entry duplicated $2^{\boldsymbol{\ell} - n}$ times. Given Merkle access to the original codeword $c = \textsf{Enc}_n(\pi)$, the verifier emulates oracle access to the lifted codeword by translating a query at position $e \in E_{\boldsymbol{\ell}}$ into a query at $\lfloor e \cdot |E_n| / |E_{\boldsymbol{\ell}}| \rfloor \in E_n$.
+The lifted codeword is therefore the original codeword with each entry duplicated $2^{\boldsymbol{\ell} - n}$ times. To answer a query at index $j$ of $E_{\boldsymbol{\ell}}$, the verifier requests the symbol at index $\lfloor j / 2^{\boldsymbol{\ell} - n} \rfloor$ of $E_n$ and its Merkle authentication path.
 
 Using this lift, every LIOP oracle is virtually placed at a common level $\boldsymbol{\ell} = \max_i \ell_i$ (where $\ell_i$ is the variable count of the $i$-th oracle) before the parties run Batched BaseFold (\S\ref{sec:batched-basefold}).
 
-At the unique-decoding radius, soundness of the lift follows from a direct argument that covers arbitrary received words. Suppose the blocks of duplicates are the cosets of an additive subgroup $H$ of size $2^{\boldsymbol{\ell}-n}$ in the larger domain. If a duplicated word has a unique codeword within the decoding radius, every translation by $h\in H$ fixes that codeword, since translation preserves both degree and distance to the received word. The invariant codewords are exactly the lifts in \eqref{eq:lifted-basefold-identity}. Indeed, evaluating an invariant polynomial of degree $<2^{\boldsymbol{\ell}}$ on representatives of any $2^n$ different cosets determines it on $2^{\boldsymbol{\ell}}$ points, so this subspace has dimension at most $2^n$. The lifts already span $2^n$ dimensions in it. Consequently the decoded word descends to the native code and its relative distance to the received word is preserved by duplication.
+At the unique-decoding radius, soundness of the lift follows from a direct argument that covers arbitrary received words. By the domain ordering of \S\ref{sec:basefold}, the duplicate blocks are the cosets of $H = V_{\boldsymbol{\ell}-n}$ in $E_{\boldsymbol{\ell}}$. If a duplicated word has a unique codeword within the decoding radius, every translation by $h\in H$ fixes that codeword, since translation preserves both degree and distance to the received word. The invariant codewords are exactly the lifts in \eqref{eq:lifted-basefold-identity}. Indeed, evaluating an invariant polynomial of degree $<2^{\boldsymbol{\ell}}$ on representatives of any $2^n$ different cosets determines it on $2^{\boldsymbol{\ell}}$ points, so this subspace has dimension at most $2^n$. The lifts already span $2^n$ dimensions in it. Consequently the decoded word descends to the native code and its relative distance to the received word is preserved by duplication.
 
 \subsection{Batched BaseFold}
 \label{sec:batched-basefold}
@@ -1283,23 +1286,25 @@ The verifier samples a single batching challenge $\alpha \gets K$. Let $\pi_i^{(
 \[
   \sum_{i = 0}^{k - 1} \alpha^i s_i \stackrel{?}{=} \sum_{x \in \BB_{\boldsymbol{\ell}}} \sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\pi}_i^{(\uparrow)}(x) \cdot \mle{t}_i^{(\uparrow)}(x).
 \]
-After $\boldsymbol{\ell}$ rounds with sumcheck challenges $r \in K^{\boldsymbol{\ell}}$, the batched claim reduces to $\sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\pi}_i^{(\uparrow)}(r) \cdot \mle{t}_i^{(\uparrow)}(r)$. The verifier evaluates each $\mle{t}_i^{(\uparrow)}(r)$ on its own (via the factorization \eqref{eq:zeropad-msb-mle}). The remaining unknowns are the prover-claimed evaluations
+After $\boldsymbol{\ell}$ rounds with challenges $r \in K^{\boldsymbol{\ell}}$, the prover sends the $k$ claimed evaluations $\alpha_i \coloneqq \mle{\pi}_i^{(\uparrow)}(r)$. The verifier evaluates each $\mle{t}_i^{(\uparrow)}(r)$ using \eqref{eq:zeropad-msb-mle} and checks the final sumcheck claim
 \[
-  \alpha_i \coloneqq \mle{\pi}_i^{(\uparrow)}(r), \qquad i = 0, \ldots, k - 1.
+  s^{(\boldsymbol{\ell})} \stackrel{?}{=} \sum_{i = 0}^{k - 1} \alpha^i \cdot \alpha_i \cdot \mle{t}_i^{(\uparrow)}(r).
 \]
 
 \paragraph{Step 2: Random reduction to a piecewise-concatenated oracle.}
-To verify the $k$ evaluation claims $\alpha_i$ via a single BaseFold instance, we treat the $\pi_i^{(\uparrow)}$ as restrictions of a single \emph{piecewise concatenated} multilinear
+Let $\kappa \coloneqq \lceil \log_2 k \rceil$. To verify the $k$ claims in a single BaseFold instance, form the \emph{piecewise concatenated} multilinear
 \[
-  \boldsymbol{\pi}(X, Y) \coloneqq \sum_{i = 0}^{k - 1} \mle{\pi}_i^{(\uparrow)}(X) \cdot \mle{\eq}_{\log_2 k}(i, Y),
+  \boldsymbol{\pi}(X, Y) \coloneqq \sum_{i = 0}^{k - 1} \mle{\pi}_i^{(\uparrow)}(X) \cdot \mle{\eq}_\kappa(i, Y),
 \]
-in $X \in K^{\boldsymbol{\ell}}$ and $\log_2 k$ fresh oracle-index variables $Y \in K^{\log_2 k}$, so that $\boldsymbol{\pi}(X, i) = \mle{\pi}_i^{(\uparrow)}(X)$ for each $i \in \BB_{\log_2 k}$.
+in $X \in K^{\boldsymbol{\ell}}$ and $Y \in K^\kappa$. For $i \in \BB_\kappa$, the row $\boldsymbol{\pi}(X, i)$ equals $\mle{\pi}_i^{(\uparrow)}(X)$ if $i < k$ and is identically zero otherwise. The verifier sets $\alpha_i = 0$ for $k \le i < 2^\kappa$.
 
-The verifier samples $r' \gets K^{\log_2 k}$ and computes the target
+Once the claims $\alpha_i$ are fixed and the check in Step~1 passes, the verifier samples $r' \gets K^\kappa$ and computes the target
 \[
-  s' \coloneqq \sum_{i = 0}^{k - 1} \alpha_i \cdot \mle{\eq}_{\log_2 k}(i, r') = \boldsymbol{\pi}(r, r').
+  s' \coloneqq \sum_{i \in \BB_\kappa} \alpha_i \cdot \mle{\eq}_\kappa(i, r').
 \]
-It remains to prove $\boldsymbol{\pi}(r, r') = s'$. The $k$ separately-committed codewords of $\pi_0, \ldots, \pi_{k - 1}$ from the LIOP together form an interleaved array: its entry at $(e, y) \in E_{\boldsymbol{\ell}} \times \BB_{\log_2 k}$ is position $e$ of the lifted codeword of $\pi_y$, with the Merkle authentication path drawn from the original $\pi_y$ commitment. This array is not a Reed--Solomon codeword over the product domain, even for an honest prover: with one zero row and one nonzero row it vanishes at half its positions, more than any nonzero Reed--Solomon word of rate at most $1/2$. The verifier therefore folds the index bits first. For each bit it pairs the rows $u_0, u_1$ that differ in that bit, padding missing rows with zeros, and replaces them column by column with $(1 - z) u_0 + z u_1$, where $z$ is the corresponding coordinate of $r'$. The resulting word encodes $\boldsymbol{\pi}(\cdot, r')$, and the parties run a single BaseFold instance on it at the point $r$ with target $s'$, the verifier computing its symbol at each queried column from the authenticated symbols in that column. Protocol~\ref{prot:batched-zk-basefold} folds the rows the same way but draws each index challenge from a sumcheck round.
+It remains to prove $\boldsymbol{\pi}(r, r') = s'$. The $k$ separately committed codewords and the zero rows form an interleaved array on $E_{\boldsymbol{\ell}} \times \BB_\kappa$. For $i < k$ the verifier authenticates each queried symbol of the lifted row using the original $\pi_i$ commitment. The zero rows require no commitments or openings.
+
+This array need not be a Reed--Solomon codeword over the product domain, even for an honest prover. With two rows, one zero and one nonzero, it vanishes at half or more of its positions, more than any nonzero Reed--Solomon word of rate at most $1/2$. The verifier therefore folds the index bits first. For each bit it pairs the rows $u_0, u_1$ that differ in that bit and replaces them column by column with $(1 - z) u_0 + z u_1$, where $z$ is the corresponding coordinate of $r'$. The resulting word encodes $\boldsymbol{\pi}(\cdot, r')$, and the parties run a single BaseFold instance on it at the point $r$ with target $s'$, the verifier computing its symbol at each queried column from the authenticated symbols in that column. Protocol~\ref{prot:batched-zk-basefold} folds the rows the same way but draws each index challenge from a sumcheck round.
 
 \subsection{The Binius64 SNARK}
 \label{sec:binius64-snark}
