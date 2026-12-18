@@ -91,6 +91,8 @@ The document develops Binius64 in layers, separating the information-theoretic p
 
 \S\ref{sec:ironspartan} specifies the \emph{IronSpartan LIOP}, a second, zero-knowledge LIOP for rank-one constraint systems, recast as a commit-and-prove argument. \S\ref{sec:zk-compiler} then assembles the zero-knowledge SNARK by \emph{proof composition}: the Binius64 LIOP is run as an inner protocol with its messages encrypted under one-time pads, and IronSpartan certifies in zero knowledge that the inner verifier would have accepted. The accompanying \emph{Batched ZK BaseFold} compiler masks the polynomial-commitment layer, so that the composed argument is zero-knowledge end to end.
 
+\S\ref{sec:chip-dispatch} extends the constraint-system model with \emph{chip dispatch}. A composite constraint system is a directed acyclic graph of \emph{chips}, each an ordinary Binius64 constraint system augmented with calls to other chips, and each running over one or more \emph{instances}. Checking such a system splits into local constraint checking---the Binius64 LIOP run once per chip, over all of that chip's instances at once---and a chip-call reduction, a zerocheck that splits into claims on each chip's own constraint arrays, which join that chip's batch of operand columns at no extra sumcheck cost. The per-chip protocol carries the Phalanx uniformity optimization~\cite{cryptoeprint:2021/1263}: the instance axis is contracted analytically, so that both parties read a chip's wiring once rather than once per instance.
+
 This is a protocol specification rather than a self-contained cryptographic treatise. Our aim is to pin down the construction precisely enough to serve as the reference for an implementation, and to fill in the design choices and engineering details that sit between the academic results we build on and a working system. Where a security property follows from established, peer-reviewed work, we cite it and state how it is used rather than reprove it; the novel reductions are developed in full.
 
 \section{Preliminaries}
@@ -979,7 +981,7 @@ the outer shift ahead of the inner one, producing challenges $r_{o_2}, r_{o_1} \
 The verifier evaluates the first four factors on its own and outputs the single witness-evaluation claim $\mle{w}(r_j, r_y)$. This bit-level claim on the $\FF{2}$-valued witness is reduced to a linear query on the packed $K$-valued oracle $\pi$ in the ring-switching step of \S\ref{sec:ring-switching}.
 
 \paragraph{Verifier evaluations.}
-The factor $\mle{\delta}_D(r_{\widehat{i}}, r_i)$ is the inner product of the $64$ oblong weights $\bigl( \delta_D(r_{\widehat{i}}, \widehat{i}) \bigr)_{i \in \BB_6}$ (\S\ref{sec:oblong}) with $\textsf{TensorExpand}_6(r_i)$. The two shift-indicator factors are evaluations of the interpolated indicator, which \eqref{eq:shift-indicator-interpolation} expands into the eight succinct arithmetizations of \S\ref{sec:shift-indicators}, weighted by $\textsf{TensorExpand}_3$ of the operation challenge in the corresponding slot. For $\mle{Z}_\text{cons}(r^\star_x, r_y, r_{s_1}, r_{o_1}, r_{s_2}, r_{o_2})$ the straightforward sparse-evaluation algorithm runs in $O(n_\text{cons}) + O(\text{circuit size})$ time by iterating over the constraint lists; succinct verification is left for future work, following e.g.\ the Spark compiler of Setty~\cite{Setty:2020aa}. Because all four reductions have been brought to the unified point, one tensor expansion of $r^\star_x$ serves every constraint class: an array of $\ell_z$ constraint variables reads the intermediate stage $\textsf{TensorExpand}_{\ell_z}(r^\star_x|_{\ell_z})$ and contributes with its batching coefficient $\eta_z$.
+The factor $\mle{\delta}_D(r_{\widehat{i}}, r_i)$ is the inner product of the $64$ oblong weights $\bigl( \delta_D(r_{\widehat{i}}, \widehat{i}) \bigr)_{i \in \BB_6}$ (\S\ref{sec:oblong}) with $\textsf{TensorExpand}_6(r_i)$. The two shift-indicator factors are evaluations of the interpolated indicator, which \eqref{eq:shift-indicator-interpolation} expands into the eight succinct arithmetizations of \S\ref{sec:shift-indicators}, weighted by $\textsf{TensorExpand}_3$ of the operation challenge in the corresponding slot. For $\mle{Z}_\text{cons}(r^\star_x, r_y, r_{s_1}, r_{o_1}, r_{s_2}, r_{o_2})$ the straightforward sparse-evaluation algorithm runs in $O(n_\text{cons}) + O(\text{circuit size})$ time by iterating over the constraint lists; succinct verification is left for future work, following e.g.\ the Spark compiler of Setty~\cite{Setty:2020aa}. When the circuit repeats a subcircuit many times, the chip dispatch extension of \S\ref{sec:chip-dispatch} divides this cost by the repetition count, without making it succinct. Because all four reductions have been brought to the unified point, one tensor expansion of $r^\star_x$ serves every constraint class: an array of $\ell_z$ constraint variables reads the intermediate stage $\textsf{TensorExpand}_{\ell_z}(r^\star_x|_{\ell_z})$ and contributes with its batching coefficient $\eta_z$.
 
 \subsubsection{Prover Algorithm}
 \label{sec:shift-reduction-prover}
@@ -1647,6 +1649,226 @@ The composed LIOP commits, in order: $z_{\textsf{pre}}$, before the statement is
 
 \paragraph{Security.}
 The argument is honest-verifier zero-knowledge: a simulator with no access to the witness produces the transcript in three layers. The $N$ non-oracle messages and the target ciphertext $c$ are reproduced as uniform values, matching the honest distribution because each OTP key is uniform and used once. IronSpartan's portion is produced by its HVZK simulator (\S\ref{sec:zk-sumcheck-machinery}, Appendix~\ref{app:zk-sumcheck}), which simulates the masked constraint check, the dummy-masked products (\S\ref{sec:dummy-masking}), and the segment-query targets. Finally, the Batched ZK BaseFold simulator (\S\ref{sec:batched-zk-basefold}) reproduces the commit phase, the opening, and the query phase of all merged oracles from the query targets alone, using the masks $\omega_r$ for the mask claim and the folding phase and the pads for the opened symbols (under Lemma~\ref{lem:pad-independence}). After Fiat--Shamir this is a non-interactive zero-knowledge argument in the random oracle model. Knowledge soundness and the soundness error are inherited from the inner LIOP, IronSpartan, and the compiler, increased only by the $O(J) / |K|$ terms of the batching and masking steps and the error terms of the composition.
+
+\section{Chip Dispatch}
+\label{sec:chip-dispatch}
+
+The constraint system of \S\ref{sec:constraint-system} is flat: one list of prover words and one collection of constraint lists over it. A circuit that applies the same subcomputation many times---a compression function per message block, a signature verification per signer---is written out once per repetition, and both parties pay for every copy. \emph{Chip dispatch} extends the model so that a constraint system is a directed acyclic graph of reusable \emph{chips}, each running over many \emph{instances}. When the instances of a chip are laid out on a block of hypercube coordinates, the constraint matrix of the chip is block diagonal with identical blocks, and its multilinear extension factors through one block. The verifier then evaluates one instance's wiring instead of all of them, and the shift-reduction prover builds its sparse index from one instance's wiring; only one pass over the prover data remains proportional to the instance count. These are the uniformity savings of Phalanx~\cite{cryptoeprint:2021/1263} and SuperSpartan~\cite{Setty:2023aa}. Chips that communicate only through a declared interface also make witness generation data-parallel across instances.
+
+The extension changes the constraint-system model and the way the LIOP of \S\ref{sec:binius-liop} is instantiated over it. The compiler of \S\ref{sec:basic-snark-compiler} and the zero-knowledge construction of \S\ref{sec:zk-compiler} are reused unchanged.
+
+\subsection{Chips and Chip Calls}
+\label{sec:chips}
+
+A \emph{composite constraint system} is a list of chips indexed by $c \in \set{0, \ldots, n_\text{chip} - 1}$. Chip $0$ is the \emph{primary} chip; the others are \emph{auxiliary chips}, or \emph{aux chips}. Chip $c$ is a pair $(S_c, T_c)$.
+
+The first component $S_c$ is an ordinary Binius64 constraint system in the sense of \S\ref{sec:constraint-system}: stretch lengths $n^{(c)}_\text{const}$, $n^{(c)}_\text{inout}$ and $n^{(c)}_\text{witness}$ summing to $n^{(c)}_\text{words}$, a constant map $C_c$, and lists of shifted value indices generating the Zero, BitAnd, IntMul and BinMul constraint arrays. The input--output stretch of $S_c$ is the chip's \emph{interface}. For the primary chip it is the public statement. For an aux chip it is the set of words through which callers communicate with it, and its length is a power of two, $n^{(c)}_\text{inout} = 2^{\ell^{(c)}_\text{arg}}$. As in \S\ref{sec:prover-data}, the interface carries no direction: which words a frontend regards as inputs and which as outputs is invisible to the constraint system.
+
+The second component $T_c$ is a finite list of \emph{chip calls}. A chip call is a triple
+\[
+  \bigl( c', q, (L_0, \ldots, L_{n^{(c')}_\text{inout} - 1}) \bigr), \qquad c < c' < n_\text{chip}, \quad q \in \BB_{\ell^{(c')}_\text{inb}},
+\]
+in which $c'$ is the \emph{callee}, $q$ is the \emph{inbound slot} of the callee that the call occupies, and each $L_k$ is a list of shifted value indices over the caller's prover data---the operand object of \S\ref{sec:constraint-arrays}---bound to interface word $k$ of the callee. An empty list binds the word to zero.
+
+The condition $c' > c$ makes the call graph acyclic and the chip index a topological order: the primary chip is never a callee, and a single pass over $0, 1, \ldots, n_\text{chip} - 1$ reaches every chip after all of its callers. This pass sizes the instance axes below and generates the witness.
+
+\paragraph{Call sites.}
+An aux chip $c'$ has $2^{\ell^{(c')}_\text{inb}}$ inbound slots, and each slot is occupied by exactly one call. Every aux chip is therefore the callee of at least one call. The slot count is padded to a power of two by repeating a call. A call is named by its \emph{call site} $(c', q)$, from the callee's side; the caller's own numbering of its calls appears nowhere in the protocol.
+
+\paragraph{Instances.}
+The primary chip runs once. An aux chip runs once per call that reaches it, and a call in a chip that runs many times reaches its callee many times. With
+\[
+  \lambda_{c'} \coloneqq \max \set{ \ell_c : \text{some inbound slot of } c' \text{ is occupied by a call in } T_c }
+\]
+the widest instance axis among the callers of $c'$, set
+\[
+  \ell_0 \coloneqq 0, \qquad \ell_{c'} \coloneqq \lambda_{c'} + \ell^{(c')}_\text{inb} \quad (c' \geq 1),
+\]
+so that chip $c$ has $2^{\ell_c}$ instances, indexed by $\theta \in \BB_{\ell_c}$. The definition is well founded because every caller has a smaller index than its callee. The instance count is a power of two by construction and needs no padding.
+
+\paragraph{Instance addressing.}
+Fix a call site $(c', q)$ whose call is in $T_c$. For every $\iota \in \BB_{\lambda_{c'}}$, the call binds the callee instance
+\[
+  \theta' = (\iota, q) \in \BB_{\lambda_{c'}} \times \BB_{\ell^{(c')}_\text{inb}}
+\]
+to the caller instance $\iota|_{< \ell_c}$: the caller instance occupies the low coordinates of the callee's instance index, and the slot the high ones. Every instance of every aux chip is thus claimed by exactly one call site and one caller instance, and the claim is a coordinate map. The chip-call reduction of \S\ref{sec:chip-call-reduction} depends on both facts. When $\ell_c < \lambda_{c'}$, each caller instance claims $2^{\lambda_{c'} - \ell_c}$ callee instances, which \S\ref{sec:composite-satisfaction} forces to be copies of one another.
+
+\subsection{Satisfaction}
+\label{sec:composite-satisfaction}
+
+\emph{Composite prover data} consists of a table
+\[
+  w^{(c)}[\theta] \in \BB_{64}^{n^{(c)}_\text{words}}, \qquad \theta \in \BB_{\ell_c},
+\]
+for each chip $c$: one prover-data vector, in the sense of \S\ref{sec:prover-data}, per instance. The primary chip's table has the single row $w^{(0)}[0]$, which we abbreviate $w^{(0)}$.
+
+Composite prover data \emph{satisfies} the composite constraint system with respect to a statement $u$ if all of the following hold.
+\begin{enumerate}
+\item $w^{(0)}$ satisfies $S_0$ with respect to $u$, exactly as in \S\ref{sec:prover-data}.
+\item For every aux chip $c$ and every $\theta \in \BB_{\ell_c}$, the row $w^{(c)}[\theta]$ agrees with the constant map $C_c$ on the constant stretch and satisfies the Zero, BitAnd, IntMul and BinMul constraints of $S_c$.
+\item (\emph{Call binding.}) For every call site $(c', q)$, whose call $(c', q, (L_k)_k)$ is in $T_c$, every $\iota \in \BB_{\lambda_{c'}}$, and every $k < n^{(c')}_\text{inout}$,
+\[
+  w^{(c')}[(\iota, q)]\bigl[ n^{(c')}_\text{const} + k \bigr] = \bigoplus_{v \in L_k} \textsf{val}(v),
+\]
+where $\textsf{val}$ is evaluated against the caller's row $w^{(c)}[\iota|_{< \ell_c}]$ as in \S\ref{sec:shifted-indices}.
+\end{enumerate}
+Condition 3 quantifies over all of $\BB_{\ell_{c'}}$, so every row of every aux chip has a bound interface; an aux chip commits no interface of its own choosing.
+
+\subsection{The Data-Parallel Chip LIOP}
+\label{sec:chip-liop}
+
+Conditions 1 and 2 are checked chip by chip. The primary chip is checked by the Binius64 LIOP of \S\ref{sec:binius-liop} as written, with its outbound column of \S\ref{sec:chip-call-reduction} added to $\textsf{Ops}$. An aux chip $c$ is checked by the same LIOP with one axis added to every object; we abbreviate $\ell \coloneqq \ell_c$ and describe only the differences.
+
+\paragraph{Trace.}
+The $2^\ell$ rows are viewed as a single function
+\[
+  w^{(c)} \colon \BB_6 \times \BB_\ell \times \BB_{\ell^{(c)}_\text{words}} \to \FF{2}, \qquad w^{(c)}(j, \theta, y) \coloneqq w^{(c)}[\theta][y]_j,
+\]
+with the bit index on the low coordinates, the instance index next, and the word index on the high ones; its multilinear extension is $\mle{w}^{(c)}(J, \Theta, Y)$. The prover commits the packed function $\textsf{pack}_\lambda(w^{(c)})$ as in \S\ref{sec:protocol-overview}. The padding conventions of \S\ref{sec:binius-liop} are imposed on the chip's own parameters, and we additionally pad $n^{(c)}_\text{const} = 2^{\ell^{(c)}_\text{const}}$ to a power of two, so that the constant stretch is a coordinate prefix of the word axis. The interface is committed with the rest of the prover data.
+
+\paragraph{Constant check.}
+An aux chip has no public interface, so the public input check of \S\ref{sec:public-input-check} becomes a \emph{constant} check: the verifier certifies that the constant stretch of every row equals $C_c$. Write
+\[
+  \textsf{const}^{(c)} \colon \BB_6 \times \BB_\ell \times \BB_{\ell^{(c)}_\text{const}} \to \FF{2}, \qquad \textsf{const}^{(c)}(j, \theta, y) \coloneqq C_c(y)_j,
+\]
+for the constant map replicated across the instances. The region of the trace it occupies---all bit positions, all instances, and those $y$ whose coordinates from $\ell^{(c)}_\text{const}$ upward vanish---is a subcube on the low coordinates of the trace, hence also of the packed trace. The check is therefore the linear query of \S\ref{sec:public-input-check}: the verifier samples a challenge $r_p$ over the free low coordinates, queries $\mle{\pi}$ there with zeros on the bound high ones, and compares against $\mle{\textsf{pack}_\lambda(\textsf{const}^{(c)})}(r_p)$. Since $\textsf{const}^{(c)}$ does not depend on $\theta$, the verifier computes the comparison value in $O(n^{(c)}_\text{const})$ time, independent of $2^\ell$. The query is batched with the ring-switching query.
+
+\paragraph{Constraint arrays.}
+Each constraint array of $S_c$ becomes an array over $\BB_\ell \times \BB_{\ell^{(c)}_z}$, indexed by $(\theta, x)$ with the instance index low. The Zero, BitAnd, IntMul and BinMul reductions (\S\ref{sec:binand}--\S\ref{sec:binmul}) run over this widened constraint index unchanged, being generic in the number of constraint variables. The chip's two chip-call columns (\S\ref{sec:chip-call-reduction}) join the operand columns $\textsf{Ops}$ of \S\ref{sec:rz-unification}; the enumeration $m$ and the counts of claims and scalars there grow to match. Unification brings every column to the oblong point $r_{\widehat{i}}$ and to a prefix of the unified point $r^\star_x$. Every widened array has at least $\ell$ constraint variables and the instance index on its low $\ell$ of them, so every array is claimed at the same \emph{instance point}
+\[
+  r_\theta \coloneqq r^\star_x|_\ell \in K^\ell.
+\]
+Write $r^\star_x = (r_\theta, \overline{r}_x)$, with $\overline{r}_x \in K^{\ell^{(c)}_\text{cons}}$ the constraint point of one instance.
+
+\paragraph{Shift reduction.}
+The constraint matrix of \S\ref{sec:mathematizing} for the widened arrays is
+\[
+  Z^\text{batch}[(\theta, x), (\theta', y), s_1, o_1, s_2, o_2] = \mathbb{1}[\theta = \theta'] \cdot Z_\text{cons}[x, y, s_1, o_1, s_2, o_2],
+\]
+where $Z_\text{cons}$ is the constraint matrix of the single-instance system $S_c$: the constraints of an instance read that instance's words and no others. The multilinear extension therefore factors,
+\begin{equation}
+  \mle{Z}^\text{batch}\bigl( (\Theta, X), (\Theta', Y), S_1, O_1, S_2, O_2 \bigr) = \mle{\eq}_\ell(\Theta, \Theta') \cdot \mle{Z}_\text{cons}(X, Y, S_1, O_1, S_2, O_2).
+  \label{eq:batch-matrix-factorization}
+\end{equation}
+Substitute \eqref{eq:batch-matrix-factorization} into the shift-reduction claim \eqref{eq:shift-reduction-claim} at the constraint point $(r_\theta, \overline{r}_x)$. The factor $\mle{\eq}_\ell(r_\theta, \theta')$ is the only place besides the trace where $\theta'$ occurs, so the sum over $\theta'$ contracts by the decomposition of \S\ref{sec:notation}:
+\[
+  \sum_{\theta' \in \BB_\ell} \sum_{y} \mle{\eq}_\ell(r_\theta, \theta') \cdot \mle{Z}_\text{cons}(\overline{r}_x, y, s_1, o_1, s_2, o_2) \cdot \mle{w}^{(c)}(j, \theta', y)
+  = \sum_{y} \mle{Z}_\text{cons}(\overline{r}_x, y, s_1, o_1, s_2, o_2) \cdot \mle{w}^{(c)}(j, r_\theta, y).
+\]
+No sumcheck round is spent on the instance axis. What remains is \eqref{eq:shift-reduction-claim} with $\mle{w}(J, Y)$ replaced by $\mle{w}^{(c)}(J, r_\theta, Y)$, and the verifier runs the shift verifier of \S\ref{sec:mathematizing} unchanged, evaluating $\mle{Z}_\text{cons}$ over one instance's constraint system. The reduction closes on the claim $\mle{w}^{(c)}(r_j, r_\theta, r_y)$, an evaluation of the trace, which \S\ref{sec:ring-switching} consumes as such.
+
+\paragraph{Prover algorithm.}
+The prover's side of \S\ref{sec:shift-reduction-prover} changes in the opening pass that builds $g$. The prover first folds the instances: for each word index $y$ and bit position $j$,
+\[
+  \widehat{w}[y]_j \coloneqq \mle{w}^{(c)}(j, r_\theta, y) = \sum_{\theta \in \BB_\ell} \mle{\eq}_\ell(r_\theta, \theta) \cdot w^{(c)}[\theta][y]_j \in K,
+\]
+from $\textsf{TensorExpand}_\ell(r_\theta)$. Each $w^{(c)}[\theta][y]_j$ is a bit, so the fold is a masked accumulation costing $O(2^\ell \cdot n^{(c)}_\text{words})$ additions in $K$; it is the only work in the shift reduction proportional to the instance count. The table $g$ is then
+\[
+  g[j][q] = \sum_{y} \textsf{index}[y][q] \cdot \widehat{w}[y]_j,
+\]
+with the scatter a multiplication in $K$ instead of a masked accumulation; the two agree when $\widehat{w}[y]_j \in \set{0, 1}$. The sparse $\textsf{index}$, built from $\textsf{TensorExpand}_{\ell^{(c)}_\text{cons}}(\overline{r}_x)$, and the active shift quadruples are functions of one instance's wiring. Phases 1--6 of \S\ref{sec:shift-reduction-prover} run unchanged, except that the partial specialization of phase 6, $\mle{w}^{(c)}(r_j, r_\theta, Y)$, reads the folded words: an inner product of two length-$64$ vectors over $K$ per word in place of a masked sum over bits.
+
+\subsection{The Chip-Call Reduction}
+\label{sec:chip-call-reduction}
+
+Condition 3 of \S\ref{sec:composite-satisfaction} is an equation between two constraint arrays. On the caller's side stands an XOR-accumulation of shifted words of the caller's prover data; on the callee's side stands an interface word of the callee's prover data. The reduction assembles all of their differences into one array, observes as in \S\ref{sec:zero} that a multilinear vanishing on the cube is the zero polynomial, and evaluates it at a random point. The evaluation splits into one term per chip per side, and each chip discharges its terms through its own unification batch.
+
+\paragraph{Axes.}
+Four axes are shared by the whole composite system:
+\begin{itemize}
+\item the \emph{chips} axis $\BB_{\ell_\text{chip}}$, with $\ell_\text{chip} \coloneqq \lceil \log_2 n_\text{chip} \rceil$, indexing callees; entry $0$, the primary chip, is never a callee;
+\item the \emph{calls} axis $\BB_{\ell_\text{call}}$, with $\ell_\text{call} \coloneqq \max_{c'} \ell^{(c')}_\text{inb}$, indexing inbound slots;
+\item the \emph{args} axis $\BB_{\ell_\text{arg}}$, with $\ell_\text{arg} \coloneqq \max_{c'} \ell^{(c')}_\text{arg}$, indexing interface positions;
+\item the \emph{instance} axis $\BB_\Lambda$, with $\Lambda \coloneqq \max_{c'} \lambda_{c'}$.
+\end{itemize}
+The maxima are over the aux chips. Aux chip $c'$ occupies a prefix of each of the last three: its inbound slots are $\BB_{\ell^{(c')}_\text{inb}}$, its interface positions $\BB_{\ell^{(c')}_\text{arg}}$, its callers' instances $\BB_{\lambda_{c'}}$.
+
+\paragraph{The outbound array.}
+The \emph{outbound array} $A^{(c)}$ of chip $c$ is the constraint array over $\BB_{\ell_\text{chip}} \times \BB_{\ell_\text{call}} \times \BB_{\ell_\text{arg}}$ generated by the operand lists
+\[
+  L^{(c)}_{c', q, k} \coloneqq \begin{cases}
+    L_k & \text{if } (c', q, (L_k)_k) \in T_c \text{ and } k < n^{(c')}_\text{inout}, \\
+    \emptyset & \text{otherwise,}
+  \end{cases}
+\]
+so that $A^{(c)}[\theta, (c', q, k)] = \bigoplus_{v \in L^{(c)}_{c', q, k}} \textsf{val}(v)$, evaluated against the row $w^{(c)}[\theta]$. It is a constraint array of $S_c$ like any other, nonzero only at the call sites $c$ owns.
+
+\paragraph{The inbound array.}
+The \emph{inbound array} $B^{(c')}$ of aux chip $c'$ is the constraint array over $\BB_{\ell^{(c')}_\text{arg}}$ generated by the singleton lists
+\[
+  L^{(c')}_k \coloneqq \set{ \bigl( n^{(c')}_\text{const} + k, \textsf{sll}, 0, \textsf{sll}, 0 \bigr) },
+\]
+so that $B^{(c')}[\theta, k]$ is interface word $k$ of the row $w^{(c')}[\theta]$. The callee's side names an interface word and nothing else; the slot $q$ is a coordinate of the callee's instance index, not of its constraint index.
+
+\paragraph{The chip-call array.}
+Write $A^{(c)}[i, \theta, x]$ and $B^{(c')}[i, \theta, k]$ for bit $i \in \BB_6$ of the respective words, and define the \emph{chip-call array}
+\[
+  D \colon \BB_6 \times \BB_{\ell_\text{chip}} \times \BB_{\ell_\text{call}} \times \BB_\Lambda \times \BB_{\ell_\text{arg}} \to \FF{2}
+\]
+by
+\[
+  D[i, c', q, \iota, k] \coloneqq A^{(c)}\bigl[ i, \iota|_{< \ell_c}, (c', q, k) \bigr] + B^{(c')}\bigl[ i, (\iota|_{< \lambda_{c'}}, q), k \bigr],
+\]
+where $c$ is the caller owning the call site $(c', q)$. Where no call site exists---$c' = 0$, $c'$ past the last chip, or $q$ past $\BB_{\ell^{(c')}_\text{inb}}$---and where $k$ is past $\BB_{\ell^{(c')}_\text{arg}}$, neither term has an entry and $D$ is zero. Each entry of $D$ is an equation of condition 3 or is identically zero, and each equation of condition 3 is an entry, so
+\[
+  \text{condition 3 holds} \quad \Longleftrightarrow \quad D \text{ vanishes on the cube} \quad \Longleftrightarrow \quad \mle{D} = 0
+\]
+as a polynomial.
+
+\paragraph{The reduction.}
+The reduction runs after every chip has committed its trace and before any chip's BitAnd univariate skip draws $r_{\widehat{i}}$.
+\begin{enumerate}
+\item The verifier samples $r_\text{chip} \gets K^{\ell_\text{chip}}$, $r_\text{call} \gets K^{\ell_\text{call}}$, $r_\text{inst} \gets K^\Lambda$, and $r_\text{arg} \gets K^{\ell_\text{arg}}$.
+\item For each chip $c$ the prover sends the $64$ values
+\[
+  a^{(c)}_i \coloneqq \mle{A}^{(c)}\bigl( i, \rho^{(c)}_A \bigr), \qquad \rho^{(c)}_A \coloneqq \bigl( r_\text{inst}|_{< \ell_c}, r_\text{chip}, r_\text{call}, r_\text{arg} \bigr), \qquad i \in \BB_6,
+\]
+and for each aux chip $c'$ the $64$ values
+\[
+  b^{(c')}_i \coloneqq \mle{B}^{(c')}\bigl( i, \rho^{(c')}_B \bigr), \qquad \rho^{(c')}_B \coloneqq \bigl( r_\text{inst}|_{< \lambda_{c'}}, r_\text{call}|_{< \ell^{(c')}_\text{inb}}, r_\text{arg}|_{< \ell^{(c')}_\text{arg}} \bigr), \qquad i \in \BB_6,
+\]
+each point listing the instance coordinates first, as in \S\ref{sec:chip-liop}.
+\item The verifier forms, for each aux chip $c'$, the scalar
+\[
+  \omega_{c'} \coloneqq \mle{\eq}_{\ell_\text{chip}}(r_\text{chip}, c') \cdot \prod_{t = \ell^{(c')}_\text{inb}}^{\ell_\text{call} - 1} \bigl( 1 - r_{\text{call}, t} \bigr) \cdot \prod_{t = \ell^{(c')}_\text{arg}}^{\ell_\text{arg} - 1} \bigl( 1 - r_{\text{arg}, t} \bigr),
+\]
+and checks the $64$ equations
+\[
+  \sum_{c = 0}^{n_\text{chip} - 1} a^{(c)}_i + \sum_{c' = 1}^{n_\text{chip} - 1} \omega_{c'} \cdot b^{(c')}_i \stackrel{?}{=} 0, \qquad i \in \BB_6.
+\]
+\item In the sub-protocol of chip $c$, $A^{(c)}$ and (for an aux chip) $B^{(c)}$ join $\textsf{Ops}$ of \S\ref{sec:rz-unification}, with the per-bit values $a^{(c)}_i$ and $b^{(c)}_i$ and the points $\rho^{(c)}_A$ and $\rho^{(c)}_B$. Unification folds them to the chip's oblong point and moves them to its unified constraint point like the IntMul and BinMul columns.
+\end{enumerate}
+
+\paragraph{Why the split closes.}
+Step 3 is the evaluation $\mle{D}(i, r_\text{chip}, r_\text{call}, r_\text{inst}, r_\text{arg})$, written out. Expanding $\mle{D}$ by the decomposition of \S\ref{sec:notation} weights each cube point $(c', q, \iota, k)$ by a product of equality indicators. The outbound term absorbs all of them: its constraint index is the triple $(c', q, k)$, and on the instance axis the coordinates above $\ell_c$ occur in no term, so their equality indicators sum to one. Summing over the callers contributes $\sum_c a^{(c)}_i$ with no weight. The inbound term absorbs the instance weight in the same way over $\lambda_{c'}$ coordinates, and the slot and args weights only up to the prefixes $c'$ occupies. What is left is $\omega_{c'}$: the chips-axis indicator, which the inbound array does not carry, and the factors that embed a shorter axis in a longer one, as in \S\ref{sec:public-input-check}. The two sides pair off because the callee's instance index is addressed by coordinates (\S\ref{sec:chips}): the caller's instance variables are a prefix of the callee's, and the slot variables are the callee's remaining instance coordinates, so one draw of $r_\text{inst}$ and one of $r_\text{call}$ serve both sides.
+
+\paragraph{Soundness.}
+Suppose condition 3 fails, so that $D[i^*, c'^*, q^*, \iota^*, k^*] = 1$ at some cube point. Then $\mle{D}(i^*, \cdot, \cdot, \cdot, \cdot)$ is a nonzero multilinear in $\ell_\text{chip} + \ell_\text{call} + \Lambda + \ell_\text{arg}$ variables, fixed before any challenge is drawn because every chip has committed its trace. Schwartz--Zippel gives
+\[
+  \Pr\bigl[ \text{step 3 accepts} \bigr] \leq \frac{\ell_\text{chip} + \ell_\text{call} + \Lambda + \ell_\text{arg}}{|K|}.
+\]
+If step 3 rejects the honest values, some value sent in step 2 is false, and the unification of the chip it came from catches it with the soundness of \S\ref{sec:rz-unification}. The values of step 2 are in the transcript before $r_{\widehat{i}}$ is drawn, which is the ordering that \S\ref{sec:rz-unification} requires of every column in $\textsf{Ops}$.
+
+\subsection{Sequencing, Costs and Soundness}
+\label{sec:chip-costs}
+
+\paragraph{Sequencing.}
+The sub-protocols share one transcript. Every chip commits its trace first. The chip-call reduction then runs to step 3. Then the sub-protocols run in the order $0, 1, \ldots, n_\text{chip} - 1$, each drawing its own challenges; apart from the chip-call check, no claim passes between them. Each terminates in a single linear query on its own packed trace, and one Batched BaseFold instance (\S\ref{sec:batched-basefold}) discharges all of them. Compiling with \S\ref{sec:liop-to-snark} yields the composite SNARK, and the zero-knowledge construction of \S\ref{sec:zk-compiler} applies, with the inner verifier being the conjunction of the per-chip verifiers and the chip-call check.
+
+\paragraph{Verifier.}
+The verifier evaluates $\mle{Z}_\text{cons}$ once per chip instead of once per instance: its wiring cost is $\sum_c \bigl( O(n^{(c)}_\text{cons}) + O(\text{size of } S_c) \bigr)$, in place of the same sum weighted by $2^{\ell_c}$ for the equivalent flat system. The instance axis adds $\ell_c$ rounds to the unification sumcheck of each aux chip. The chip-call reduction adds no sumcheck round and no oracle: the verifier forms $n_\text{chip} - 1$ weights, each in $O(\ell_\text{chip} + \ell_\text{call} + \ell_\text{arg})$ time, and checks $64$ linear equations.
+
+\paragraph{Prover.}
+The sparse index, the active shift quadruples and the round polynomials of every phase of the shift reduction follow one instance's wiring. The instance fold of \S\ref{sec:chip-liop} is the only part of the shift reduction proportional to the instance count. The reductions of \S\ref{sec:binand}--\S\ref{sec:binmul} and the unification sumcheck run over the whole widened constraint index. The chip-call reduction costs $64$ field elements per chip for the outbound array and $64$ per aux chip for the inbound one, and adds two columns to each chip's unification batch. The outbound column's wiring is the operand lists of the chip's calls; the inbound column's is the identity on interface positions. The outbound array raises a chip's constraint-variable count $\ell^{(c)}_\text{cons}$ to at least $\ell_\text{chip} + \ell_\text{call} + \ell_\text{arg}$.
+
+\paragraph{Duplication.}
+An aux chip $c'$ commits $2^{\lambda_{c'} + \ell^{(c')}_\text{inb}}$ instances against the $\sum 2^{\ell_c}$, summed over its call sites, that carry distinct data. When its callers have equal width, the overhead is at most a factor of two, the same as power-of-two padding of a flat system. A chip called both from a wide chip and from several narrow ones costs more.
+
+\paragraph{Witness generation.}
+In the order $0, 1, \ldots, n_\text{chip} - 1$, when chip $c$ is reached, every caller of $c$ has been generated, so the operand lists of every call to $c$ can be evaluated and the interface of every instance of $c$ is known. The $2^{\ell_c}$ instances are then independent and are generated in parallel; duplicated instances are generated once and copied.
+
+\paragraph{Soundness.}
+Each chip's sub-protocol has the soundness error of \S\ref{sec:binius-liop} over that chip's parameters, with the unification sumcheck lengthened by $\ell_c$ rounds; the constant check adds the term of \S\ref{sec:public-input-check}. The chip-call reduction adds the term of \S\ref{sec:chip-call-reduction} once for the whole composite system. The errors add over the chips, the sub-protocols running on one transcript with independent challenges.
 
 \appendix
 
