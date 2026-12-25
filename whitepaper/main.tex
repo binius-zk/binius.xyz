@@ -1287,15 +1287,15 @@ After $\boldsymbol{\ell}$ rounds with sumcheck challenges $r \in K^{\boldsymbol{
 \paragraph{Step 2: Random reduction to a piecewise-concatenated oracle.}
 To verify the $k$ evaluation claims $\alpha_i$ via a single BaseFold instance, we treat the $\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)$ as restrictions of a single \emph{piecewise concatenated} multilinear
 \[
-  \boldsymbol{\pi}(Y, X) \coloneqq \sum_{i = 0}^{k - 1} \mle{\eq}_{m}(2^m - 1 - i, Y) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X),
+  \boldsymbol{\pi}(Y, X) \coloneqq \sum_{i = 0}^{k - 1} \mle{\eq}_m(i, Y) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X),
 \]
-in $m \coloneqq \lceil \log_2 k \rceil$ fresh oracle-index variables $Y \in K^m$, the low variables, and $X \in K^{\boldsymbol{\ell}}$, where the index $2^m - 1 - i$ in the first argument of $\mle{\eq}_m$ is identified with its bit string in $\BB_m$; thus $\boldsymbol{\pi}(2^m - 1 - i, X) = \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X)$. The index reversal $i \mapsto 2^m - 1 - i$ makes $\textsf{rev}(\boldsymbol{\pi})$ the interleaved message $\mle{\textsf{rev}(\boldsymbol{\pi})}(Y, X) = \sum_i \mle{\eq}_{m}(i, Y) \cdot \mle{\textsf{rev}(\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i))}(X)$, whose row $i$ is the committed message of $\pi_i$.
+in $m \coloneqq \lceil \log_2 k \rceil$ fresh oracle-index variables $Y \in K^m$, the low variables, and $X \in K^{\boldsymbol{\ell}}$, where the index $i$ in the first argument of $\mle{\eq}_m$ is identified with its bit string in $\BB_m$; thus $\boldsymbol{\pi}(i, X) = \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X)$. The message that the commitment encodes is the interleaved message $\sum_i \mle{\eq}_m(i, Y) \cdot \mle{\textsf{rev}(\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i))}(X)$, whose row $i$ is the committed message of $\pi_i$. Each row is reversed in $X$ alone: the oracle-index variables $Y$ are not reversed.
 
 The verifier samples $r' \gets K^{m}$ and computes the target
 \[
-  s' \coloneqq \sum_{i = 0}^{k - 1} \alpha_i \cdot \mle{\eq}_{m}(2^m - 1 - i, r') = \boldsymbol{\pi}(r', r).
+  s' \coloneqq \sum_{i = 0}^{k - 1} \alpha_i \cdot \mle{\eq}_m(i, r') = \boldsymbol{\pi}(r', r).
 \]
-The parties then run a single BaseFold instance on $\boldsymbol{\pi}$ at the point $(r', r)$ with target $s'$. The $k$ separately-committed codewords of $\pi_0, \ldots, \pi_{k - 1}$ from the LIOP together form the virtual commitment to $\boldsymbol{\pi}$, an interleaved codeword whose first $m$ folds interpolate entrywise between its rows: a BaseFold query at position $e \in E_{\boldsymbol{\ell}}$ is answered by querying the codeword of each $\pi_y$ at position $e$, with the Merkle authentication path drawn from the original $\pi_y$ commitment.
+The parties then run a single BaseFold instance on $\boldsymbol{\pi}$ at the point $(r', r)$ with target $s'$. The folds that bind $Y$ use their challenges as sampled, and the folds that bind $X$ use the complemented challenges of \S\ref{sec:basefold}. The $k$ separately-committed codewords of $\pi_0, \ldots, \pi_{k - 1}$ from the LIOP together form the virtual commitment to $\boldsymbol{\pi}$, an interleaved codeword whose first $m$ folds interpolate entrywise between its rows: a BaseFold query at position $e \in E_{\boldsymbol{\ell}}$ is answered by querying the codeword of each $\pi_y$ at position $e$, with the Merkle authentication path drawn from the original $\pi_y$ commitment.
 
 \subsection{The Binius64 SNARK}
 \label{sec:binius64-snark}
@@ -1603,9 +1603,9 @@ The verifier emulates the codeword
 at a queried column from the two rows of the commitment. The mask-fold challenge $\gamma$ is used as sampled.
 \item \emph{BaseFold.} Form the piecewise concatenations (\S\ref{sec:batched-basefold}) of the lifts (\S\ref{sec:lifted-basefold}),
 \[
-  \boldsymbol{\pi}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(\bar{r}, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{\pi}^\gamma_r)}(X), \qquad \boldsymbol{t}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(\bar{r}, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(X),
+  \boldsymbol{\pi}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(r, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{\pi}^\gamma_r)}(X), \qquad \boldsymbol{t}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(r, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(X),
 \]
-in $Z \in K^\kappa$ and $X \in K^{\boldsymbol{\ell}}$, so that $\langle \boldsymbol{\pi}, \boldsymbol{t} \rangle = \sum_r \langle \bar{\pi}^\gamma_r, \bar{t}_r \rangle$; here $\bar{r}$ is the bitwise complement of $r \in \BB_\kappa$. The parties run one BaseFold instance (\S\ref{sec:basefold}) on $\boldsymbol{\pi}$, whose commitment is the virtual interleaved codeword of Step~2 of \S\ref{sec:batched-basefold}, with multiplicand $\boldsymbol{t}$ and target $\textsf{lerp}(\gamma, s, s')$. At its final point $(\zeta, \rho)$ the verifier evaluates $\boldsymbol{t}(\zeta, \rho) = \sum_r \mle{\eq}_\kappa(\bar{r}, \zeta)\, \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ on its own, each $\mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ by \eqref{eq:lift-mle} from the succinct operands and their block indicators.
+in $Z \in K^\kappa$ and $X \in K^{\boldsymbol{\ell}}$, so that $\langle \boldsymbol{\pi}, \boldsymbol{t} \rangle = \sum_r \langle \bar{\pi}^\gamma_r, \bar{t}_r \rangle$. The parties run one BaseFold instance (\S\ref{sec:basefold}) on $\boldsymbol{\pi}$, whose commitment is the virtual interleaved codeword of Step~2 of \S\ref{sec:batched-basefold}, with multiplicand $\boldsymbol{t}$ and target $\textsf{lerp}(\gamma, s, s')$. At its final point $(\zeta, \rho)$ the verifier evaluates $\boldsymbol{t}(\zeta, \rho) = \sum_r \mle{\eq}_\kappa(r, \zeta)\, \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ on its own, each $\mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ by \eqref{eq:lift-mle} from the succinct operands and their block indicators.
 \end{enumerate}
 \end{protocol}
 
