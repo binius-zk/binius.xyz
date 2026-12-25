@@ -1168,7 +1168,7 @@ The LIOP could output the two queries $(t_\text{rs}, s_\text{rs})$ from ring-swi
 \[
   t(Y) \coloneqq t_\text{rs}(Y) + \xi \cdot t_\text{pub}(Y), \qquad s \coloneqq s_\text{rs} + \xi \cdot s_\text{pub},
 \]
-so that the LIOP's final linear query is $\sum_{y < n_\text{pack}} t(y) \cdot \pi(y) = s$. Both $t_\text{rs}$ and $t_\text{pub}$ are succinct and vanish above the oracle, so $t$ does too. The random batching contributes an additional $1/|K|$ to the soundness error.
+so that the LIOP's final linear query is $\langle \pi, t \rangle = s$. Both $t_\text{rs}$ and $t_\text{pub}$ are succinct and vanish above the oracle, so $t$ does too. The random batching contributes an additional $1/|K|$ to the soundness error.
 
 \section{Basic SNARK Compiler}
 \label{sec:basic-snark-compiler}
@@ -1183,7 +1183,7 @@ each of which is independent of the LIOP and applies uniformly to LIOPs with any
 \label{sec:liop-to-snark}
 
 \paragraph{Stage 1: LIOP \texorpdfstring{$\to$}{to} IOP via BaseFold.}
-An LIOP's verifier closes by issuing linear queries, each specified by a multilinear polynomial $t_j$ and target $s_j$ against an oracle $\pi_{i_j}$ (\S\ref{sec:liop}). To turn this into a standard IOP, in which the verifier issues point queries, we zero-extend each LIOP oracle $\pi_i \in K^{n_i}$ to the power-of-two length $2^{\ell_i}$ and encode the result as a codeword of a Reed--Solomon code over $K$. Since every operand vanishes above the oracle, $\langle \pi_i, t_{j, i} \rangle$ is unchanged by the extension, and henceforth we write $\pi_i \colon \BB_{\ell_i} \to K$ for the extended oracle. Each linear query then becomes an additional linear constraint on the codeword: the codeword is required not only to be a valid Reed--Solomon codeword but also to satisfy $\sum_{w \in \BB_{\ell_i}} t_j(w) \cdot \pi_{i_j}(w) = s_j$. The pair (Reed--Solomon code, linear constraint) is a \emph{constrained Reed--Solomon code} in the sense of Arnon, Chiesa, Fenzi, and Yogev~\cite[\S 4.1]{Arnon:2025aa}. BaseFold (\S\ref{sec:basefold}) is an \emph{interactive oracle proof of proximity} (IOPP) for constrained Reed--Solomon codes: given oracle access to a candidate codeword, BaseFold accepts iff the codeword is close to a true codeword of the constrained code, using a polylogarithmic number of point queries. Composing one BaseFold instance per LIOP linear query yields a public-coin IOP whose oracles are the original $\pi_i$ together with the folded codewords introduced by BaseFold.
+An LIOP's verifier closes by issuing linear queries, each specified by a multilinear polynomial $t_j$ and target $s_j$ against an oracle $\pi_{i_j}$ (\S\ref{sec:liop}). To turn this into a standard IOP, in which the verifier issues point queries, we zero-extend each LIOP oracle $\pi_i \in K^{n_i}$ to the power-of-two length $2^{\ell_i}$ and encode the result as a codeword of a Reed--Solomon code over $K$. Since every operand vanishes above the oracle, $\langle \pi_i, t_{j, i} \rangle$ is unchanged by the extension, and henceforth we write $\pi_i \colon \BB_{\ell_i} \to K$ for the extended oracle. Each linear query then becomes an additional linear constraint on the codeword: the codeword is required not only to be a valid Reed--Solomon codeword but also to satisfy $\langle \pi_{i_j}, t_j \rangle = s_j$. The pair (Reed--Solomon code, linear constraint) is a \emph{constrained Reed--Solomon code} in the sense of Arnon, Chiesa, Fenzi, and Yogev~\cite[\S 4.1]{Arnon:2025aa}. BaseFold (\S\ref{sec:basefold}) is an \emph{interactive oracle proof of proximity} (IOPP) for constrained Reed--Solomon codes: given oracle access to a candidate codeword, BaseFold accepts iff the codeword is close to a true codeword of the constrained code, using a polylogarithmic number of point queries. Composing one BaseFold instance per LIOP linear query yields a public-coin IOP whose oracles are the original $\pi_i$ together with the folded codewords introduced by BaseFold.
 
 \paragraph{Stage 2: IOP \texorpdfstring{$\to$}{to} IP via BCS.}
 The BCS transform of Ben-Sasson, Chiesa, and Spooner~\cite{Ben-Sasson:2016aa} replaces each oracle message of an IOP with the Merkle-tree root of its content; subsequent point queries are answered by the prover with the corresponding leaf and Merkle authentication path. In the random oracle model, this transformation preserves soundness up to a tight multiplicative loss in the adversary's query budget, and the result is a public-coin interactive proof (no oracles) of the same statement.
@@ -1212,14 +1212,14 @@ An oracle is committed \emph{reversed}. For $\pi \colon \BB_k \to K$, its revers
 
 The constrained Reed--Solomon code at level $n$ is parameterized by a multilinear \emph{multiplicand} $t \colon \BB_n \to K$ and a target $s \in K$; it is the set of codewords $c = \textsf{Enc}_n(\textsf{rev}(\pi))$ for $\pi \colon \BB_n \to K$ satisfying
 \[
-  \pi \cdot t = s \qquad \text{i.e.,} \qquad \sum_{w \in \BB_n} \pi(w) \cdot t(w) = s.
+  \langle \pi, t \rangle = s.
 \]
 
 \paragraph{Protocol.}
 On input an oracle $c_n \in K^{|E_n|}$ and a constraint $(t, s)$, BaseFold proceeds in two phases:
 
 \begin{enumerate}
-\item \emph{Folding phase.} For each round $k = 0, \ldots, n - 1$, the parties interleave one round of a sumcheck on the constraint $\sum_{w \in \BB_n} \pi(w) \cdot t(w) = s$ with a single fold of the codeword. The sumcheck binds the variables from the lowest index up, round $k$ binding $X_k$, matching the fold. The prover sends a sumcheck round polynomial; the verifier samples $\rho_k \gets K$ and updates the running sumcheck claim; both parties fold the codeword from $c_{n - k} \in K^{|E_{n - k}|}$ to $c_{n - k - 1} \in K^{|E_{n - k - 1}|}$ using the complemented challenge $1 - \rho_k$, which is uniform since $\rho_k \mapsto 1 - \rho_k$ is a bijection. As $\mle{\textsf{rev}(\pi)}(1 - \rho_0, \ldots, 1 - \rho_k, y) = \mle{\pi}(\rho_0, \ldots, \rho_k, 1 - y)$, an honest $c_{n - k - 1}$ is $\textsf{Enc}_{n - k - 1}\bigl( \textsf{rev}(\pi(\rho_0, \ldots, \rho_k, \cdot)) \bigr)$, and the final codeword $c_0$ is constant with value $\mle{\pi}(\rho)$. The prover provides $c_{n - k - 1}$ as a new oracle each round.
+\item \emph{Folding phase.} For each round $k = 0, \ldots, n - 1$, the parties interleave one round of a sumcheck on the constraint $\langle \pi, t \rangle = s$ with a single fold of the codeword. The sumcheck binds the variables from the lowest index up, round $k$ binding $X_k$, matching the fold. The prover sends a sumcheck round polynomial; the verifier samples $\rho_k \gets K$ and updates the running sumcheck claim; both parties fold the codeword from $c_{n - k} \in K^{|E_{n - k}|}$ to $c_{n - k - 1} \in K^{|E_{n - k - 1}|}$ using the complemented challenge $1 - \rho_k$, which is uniform since $\rho_k \mapsto 1 - \rho_k$ is a bijection. As $\mle{\textsf{rev}(\pi)}(1 - \rho_0, \ldots, 1 - \rho_k, 1 - y) = \mle{\pi}(\rho_0, \ldots, \rho_k, y)$, an honest $c_{n - k - 1}$ is $\textsf{Enc}_{n - k - 1}\bigl( \textsf{rev}(\pi(\rho_0, \ldots, \rho_k, \cdot)) \bigr)$, and the final codeword $c_0$ is constant with value $\mle{\pi}(\rho)$. The prover provides $c_{n - k - 1}$ as a new oracle each round.
 \item \emph{Query phase.} After $n$ rounds, the codeword $c_0 \in K^{|E_0|}$ is short (of length $\mathcal{R}$) and the sumcheck claim reduces to a single multilinear-extension evaluation that the verifier can check against the prover's claimed reduced codeword. The verifier additionally samples $\mu$ random query positions in $E_n$, and for each position requests the corresponding entries of $c_n, c_{n - 1}, \ldots, c_0$ from the prover oracles. The verifier checks two things at each query position: that the entries are consistent with each successive fold given the challenges $1 - \rho_k$, and that the chain bottoms out in the sent $c_0$.
 \end{enumerate}
 
@@ -1249,14 +1249,14 @@ For all $\mu, \eta \geq 0$ and any coefficient vector $a \in K^{2^\mu}$ with res
 \]
 \end{theorem}
 
-Now fix an oracle $\pi \colon \BB_n \to K$ with $n \leq \boldsymbol{\ell}$. Its \emph{lift} $\pi^{(\uparrow)} \colon \BB_{\boldsymbol{\ell}} \to K$ is the oracle whose reversal is $\textsf{ZeroPadLSB}_{\boldsymbol{\ell} - n}(\textsf{rev}(\pi))$: it holds $\pi_i$ at index $i \cdot 2^{\boldsymbol{\ell} - n} + 2^{\boldsymbol{\ell} - n} - 1$ and zero elsewhere, so it is supported where its low $\boldsymbol{\ell} - n$ index bits are all $1$, and has multilinear extension
+Now fix an oracle $\pi \colon \BB_n \to K$ with $n \leq \boldsymbol{\ell}$. Its \emph{lift} $\textsf{lift}_{\boldsymbol{\ell} - n}(\pi) \colon \BB_{\boldsymbol{\ell}} \to K$ is the oracle whose reversal is $\textsf{ZeroPadLSB}_{\boldsymbol{\ell} - n}(\textsf{rev}(\pi))$: it holds $\pi_i$ at index $i \cdot 2^{\boldsymbol{\ell} - n} + 2^{\boldsymbol{\ell} - n} - 1$ and zero elsewhere, so it is supported where its low $\boldsymbol{\ell} - n$ index bits are all $1$, and has multilinear extension
 \begin{equation}
-  \mle{\pi}^{(\uparrow)}(X_0, \ldots, X_{\boldsymbol{\ell} - 1}) = \mle{\eq}_{\boldsymbol{\ell} - n}\bigl( 1^{\boldsymbol{\ell} - n}, X_0, \ldots, X_{\boldsymbol{\ell} - n - 1} \bigr) \cdot \mle{\pi}(X_{\boldsymbol{\ell} - n}, \ldots, X_{\boldsymbol{\ell} - 1}),
+  \mle{\textsf{lift}_{\boldsymbol{\ell} - n}(\pi)}(X_0, \ldots, X_{\boldsymbol{\ell} - 1}) = \mle{\eq}_{\boldsymbol{\ell} - n}\bigl( 1^{\boldsymbol{\ell} - n}, X_0, \ldots, X_{\boldsymbol{\ell} - n - 1} \bigr) \cdot \mle{\pi}(X_{\boldsymbol{\ell} - n}, \ldots, X_{\boldsymbol{\ell} - 1}).
   \label{eq:lift-mle}
 \end{equation}
-where $\mle{\eq}_{\boldsymbol{\ell} - n}(1^{\boldsymbol{\ell} - n}, Y_0, \ldots, Y_{\boldsymbol{\ell} - n - 1}) = \prod_j Y_j$. The right-hand side is the variable padding of \S\ref{sec:variable-padding} with the padding variables placed lowest and fixed to $1$, which is what lets the batched sumcheck of \S\ref{sec:batched-basefold} treat the lifted oracles as claims on a common variable count. Since the commitment encodes the reversal (\S\ref{sec:basefold}), Theorem~\ref{thm:lch-ntt-zeropad} gives the central identity of Lifted BaseFold:
+The right-hand side is the variable padding of \S\ref{sec:variable-padding} with the padding variables placed lowest and fixed to $1$, which is what lets the batched sumcheck of \S\ref{sec:batched-basefold} treat the lifted oracles as claims on a common variable count. Since the commitment encodes the reversal (\S\ref{sec:basefold}), Theorem~\ref{thm:lch-ntt-zeropad} gives the central identity of Lifted BaseFold:
 \begin{equation}
-  \textsf{Enc}_{\boldsymbol{\ell}}\bigl( \textsf{rev}(\pi^{(\uparrow)}) \bigr) = \textsf{Duplicate}_{\boldsymbol{\ell} - n}\bigl( \textsf{Enc}_n(\textsf{rev}(\pi)) \bigr).
+  \textsf{Enc}_{\boldsymbol{\ell}}\bigl( \textsf{rev}(\textsf{lift}_{\boldsymbol{\ell} - n}(\pi)) \bigr) = \textsf{Duplicate}_{\boldsymbol{\ell} - n}\bigl( \textsf{Enc}_n(\textsf{rev}(\pi)) \bigr).
   \label{eq:lifted-basefold-identity}
 \end{equation}
 The lifted codeword is therefore the original codeword with each entry duplicated $2^{\boldsymbol{\ell} - n}$ times. Given Merkle access to the original codeword $c = \textsf{Enc}_n(\textsf{rev}(\pi))$, the verifier emulates oracle access to the lifted codeword by translating a query at position $e \in E_{\boldsymbol{\ell}}$ into a query at $\lfloor e \cdot |E_n| / |E_{\boldsymbol{\ell}}| \rfloor \in E_n$.
@@ -1275,32 +1275,32 @@ Suppose the LIOP holds opening claims
 where $\pi_i \colon \BB_{\ell_i} \to K$ is the $i$-th (zero-extended) oracle, $t_i \colon \BB_{\ell_i} \to K$ is the \emph{transparent} operand---a multilinear the verifier can evaluate on its own, with no help from the prover---and $s_i \in K$ is the target.
 
 \paragraph{Step 1: Batched sumcheck.}
-The verifier samples a single batching challenge $\alpha \gets K$. Let $\pi_i^{(\uparrow)}, t_i^{(\uparrow)} \colon \BB_{\boldsymbol{\ell}} \to K$ denote the lifts (\S\ref{sec:lifted-basefold}) of $\pi_i, t_i$ to the common variable count $\boldsymbol{\ell} \coloneqq \max_i \ell_i$; the lifts vanish off the original domains, so $\sum_{x \in \BB_{\boldsymbol{\ell}}} \mle{\pi}_i^{(\uparrow)}(x)\, \mle{t}_i^{(\uparrow)}(x) = s_i$. The parties run a sumcheck on
+The verifier samples a single batching challenge $\alpha \gets K$. Let $\boldsymbol{\ell} \coloneqq \max_i \ell_i$ be the common variable count, and lift each $\pi_i, t_i$ to $\BB_{\boldsymbol{\ell}}$ by $\textsf{lift}_{\boldsymbol{\ell} - \ell_i}$ (\S\ref{sec:lifted-basefold}); the lifts vanish off the original domains, so $\langle \textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i), \textsf{lift}_{\boldsymbol{\ell} - \ell_i}(t_i) \rangle = s_i$. The parties run a sumcheck on
 \[
-  \sum_{i = 0}^{k - 1} \alpha^i s_i \stackrel{?}{=} \sum_{x \in \BB_{\boldsymbol{\ell}}} \sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\pi}_i^{(\uparrow)}(x) \cdot \mle{t}_i^{(\uparrow)}(x).
+  \sum_{i = 0}^{k - 1} \alpha^i s_i \stackrel{?}{=} \sum_{x \in \BB_{\boldsymbol{\ell}}} \sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(x) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(t_i)}(x).
 \]
-After $\boldsymbol{\ell}$ rounds with sumcheck challenges $r \in K^{\boldsymbol{\ell}}$, the batched claim reduces to $\sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\pi}_i^{(\uparrow)}(r) \cdot \mle{t}_i^{(\uparrow)}(r)$. The verifier evaluates each $\mle{t}_i^{(\uparrow)}(r)$ on its own (via the factorization \eqref{eq:lift-mle}). The remaining unknowns are the prover-claimed evaluations
+After $\boldsymbol{\ell}$ rounds with sumcheck challenges $r \in K^{\boldsymbol{\ell}}$, the batched claim reduces to $\sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(r) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(t_i)}(r)$. The verifier evaluates each $\mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(t_i)}(r)$ on its own (via the factorization \eqref{eq:lift-mle}). The remaining unknowns are the prover-claimed evaluations
 \[
-  \alpha_i \coloneqq \mle{\pi}_i^{(\uparrow)}(r), \qquad i = 0, \ldots, k - 1.
+  \alpha_i \coloneqq \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(r), \qquad i = 0, \ldots, k - 1.
 \]
 
 \paragraph{Step 2: Random reduction to a piecewise-concatenated oracle.}
-To verify the $k$ evaluation claims $\alpha_i$ via a single BaseFold instance, we treat the $\pi_i^{(\uparrow)}$ as restrictions of a single \emph{piecewise concatenated} multilinear
+To verify the $k$ evaluation claims $\alpha_i$ via a single BaseFold instance, we treat the $\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)$ as restrictions of a single \emph{piecewise concatenated} multilinear
 \[
-  \boldsymbol{\pi}(Y, X) \coloneqq \sum_{i = 0}^{k - 1} \mle{\eq}_{\log_2 k}(\bar{\imath}, Y) \cdot \mle{\pi}_i^{(\uparrow)}(X),
+  \boldsymbol{\pi}(Y, X) \coloneqq \sum_{i = 0}^{k - 1} \mle{\eq}_{m}(2^m - 1 - i, Y) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X),
 \]
-in $\log_2 k$ fresh oracle-index variables $Y \in K^{\log_2 k}$, the low variables, and $X \in K^{\boldsymbol{\ell}}$, where $\bar{\imath} \coloneqq 1 - i$ is the bitwise complement of $i \in \BB_{\log_2 k}$; thus $\boldsymbol{\pi}(\bar{\imath}, X) = \mle{\pi}_i^{(\uparrow)}(X)$. The complement makes the reversal of $\boldsymbol{\pi}$ the interleaved message $\mle{\textsf{rev}(\boldsymbol{\pi})}(Y, X) = \sum_i \mle{\eq}_{\log_2 k}(i, Y) \cdot \mle{\textsf{rev}(\pi_i^{(\uparrow)})}(X)$, whose row $i$ is the committed message of $\pi_i$.
+in $m \coloneqq \lceil \log_2 k \rceil$ fresh oracle-index variables $Y \in K^m$, the low variables, and $X \in K^{\boldsymbol{\ell}}$, where the index $2^m - 1 - i$ in the first argument of $\mle{\eq}_m$ is identified with its bit string in $\BB_m$; thus $\boldsymbol{\pi}(2^m - 1 - i, X) = \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X)$. The index reversal $i \mapsto 2^m - 1 - i$ makes $\textsf{rev}(\boldsymbol{\pi})$ the interleaved message $\mle{\textsf{rev}(\boldsymbol{\pi})}(Y, X) = \sum_i \mle{\eq}_{m}(i, Y) \cdot \mle{\textsf{rev}(\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i))}(X)$, whose row $i$ is the committed message of $\pi_i$.
 
-The verifier samples $r' \gets K^{\log_2 k}$ and computes the target
+The verifier samples $r' \gets K^{m}$ and computes the target
 \[
-  s' \coloneqq \sum_{i = 0}^{k - 1} \alpha_i \cdot \mle{\eq}_{\log_2 k}(\bar{\imath}, r') = \boldsymbol{\pi}(r', r).
+  s' \coloneqq \sum_{i = 0}^{k - 1} \alpha_i \cdot \mle{\eq}_{m}(2^m - 1 - i, r') = \boldsymbol{\pi}(r', r).
 \]
-The parties then run a single BaseFold instance on $\boldsymbol{\pi}$ at the point $(r', r)$ with target $s'$. The $k$ separately-committed codewords of $\pi_0, \ldots, \pi_{k - 1}$ from the LIOP together form the virtual commitment to $\boldsymbol{\pi}$, an interleaved codeword whose first $\log_2 k$ folds interpolate entrywise between its rows: a BaseFold query at position $e \in E_{\boldsymbol{\ell}}$ is answered by querying the codeword of each $\pi_y$ at position $e$, with the Merkle authentication path drawn from the original $\pi_y$ commitment.
+The parties then run a single BaseFold instance on $\boldsymbol{\pi}$ at the point $(r', r)$ with target $s'$. The $k$ separately-committed codewords of $\pi_0, \ldots, \pi_{k - 1}$ from the LIOP together form the virtual commitment to $\boldsymbol{\pi}$, an interleaved codeword whose first $m$ folds interpolate entrywise between its rows: a BaseFold query at position $e \in E_{\boldsymbol{\ell}}$ is answered by querying the codeword of each $\pi_y$ at position $e$, with the Merkle authentication path drawn from the original $\pi_y$ commitment.
 
 \subsection{The Binius64 SNARK}
 \label{sec:binius64-snark}
 
-The Binius64 SNARK is the result of applying the compiler of \S\ref{sec:liop-to-snark} to the Binius64 LIOP of \S\ref{sec:binius-liop}. The LIOP has a single oracle $\pi = \textsf{pack}_\lambda(w) \in K^{n_\text{pack}}$ and ends with a single succinct linear query $(t, s)$, namely the random combination of the ring-switching and public-input-check queries (\S\ref{sec:public-input-check}). The compiler zero-extends $\pi$ to length $2^{\ell_\text{pack}}$, instantiates this LIOP query with a single BaseFold IOPP instance on the constrained Reed--Solomon code (RS code over $K$ with the constraint $\sum_{y} t(y) \cdot \pi(y) = s$), and applies BCS and Fiat--Shamir on top.
+The Binius64 SNARK is the result of applying the compiler of \S\ref{sec:liop-to-snark} to the Binius64 LIOP of \S\ref{sec:binius-liop}. The LIOP has a single oracle $\pi = \textsf{pack}_\lambda(w) \in K^{n_\text{pack}}$ and ends with a single succinct linear query $(t, s)$, namely the random combination of the ring-switching and public-input-check queries (\S\ref{sec:public-input-check}). The compiler zero-extends $\pi$ to length $2^{\ell_\text{pack}}$, instantiates this LIOP query with a single BaseFold IOPP instance on the constrained Reed--Solomon code (RS code over $K$ with the constraint $\langle \pi, t \rangle = s$), and applies BCS and Fiat--Shamir on top.
 
 Concretely, the non-interactive proof consists of:
 \begin{itemize}
@@ -1603,9 +1603,9 @@ The verifier emulates the codeword
 at a queried column from the two rows of the commitment. The mask-fold challenge $\gamma$ is used as sampled.
 \item \emph{BaseFold.} Form the piecewise concatenations (\S\ref{sec:batched-basefold}) of the lifts (\S\ref{sec:lifted-basefold}),
 \[
-  \boldsymbol{\pi}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(\bar{r}, Z) \cdot \mle{\bar{\pi}}_r^{\gamma (\uparrow)}(X), \qquad \boldsymbol{t}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(\bar{r}, Z) \cdot \mle{\bar{t}}_r^{(\uparrow)}(X),
+  \boldsymbol{\pi}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(\bar{r}, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{\pi}^\gamma_r)}(X), \qquad \boldsymbol{t}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(\bar{r}, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(X),
 \]
-in $Z \in K^\kappa$ and $X \in K^{\boldsymbol{\ell}}$, so that $\sum_{(z, x) \in \BB_{\kappa + \boldsymbol{\ell}}} \boldsymbol{\pi}(z, x)\, \boldsymbol{t}(z, x) = \sum_r \langle \bar{\pi}^\gamma_r, \bar{t}_r \rangle$; here $\bar{r}$ is the bitwise complement of $r \in \BB_\kappa$. The parties run one BaseFold instance (\S\ref{sec:basefold}) on $\boldsymbol{\pi}$, whose commitment is the virtual interleaved codeword of Step~2 of \S\ref{sec:batched-basefold}, with multiplicand $\boldsymbol{t}$ and target $\textsf{lerp}(\gamma, s, s')$. At its final point $(\zeta, \rho)$ the verifier evaluates $\boldsymbol{t}(\zeta, \rho) = \sum_r \mle{\eq}_\kappa(\bar{r}, \zeta)\, \mle{\bar{t}}_r^{(\uparrow)}(\rho)$ on its own, each $\mle{\bar{t}}_r^{(\uparrow)}(\rho)$ by \eqref{eq:lift-mle} from the succinct operands and their block indicators.
+in $Z \in K^\kappa$ and $X \in K^{\boldsymbol{\ell}}$, so that $\langle \boldsymbol{\pi}, \boldsymbol{t} \rangle = \sum_r \langle \bar{\pi}^\gamma_r, \bar{t}_r \rangle$; here $\bar{r}$ is the bitwise complement of $r \in \BB_\kappa$. The parties run one BaseFold instance (\S\ref{sec:basefold}) on $\boldsymbol{\pi}$, whose commitment is the virtual interleaved codeword of Step~2 of \S\ref{sec:batched-basefold}, with multiplicand $\boldsymbol{t}$ and target $\textsf{lerp}(\gamma, s, s')$. At its final point $(\zeta, \rho)$ the verifier evaluates $\boldsymbol{t}(\zeta, \rho) = \sum_r \mle{\eq}_\kappa(\bar{r}, \zeta)\, \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ on its own, each $\mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ by \eqref{eq:lift-mle} from the succinct operands and their block indicators.
 \end{enumerate}
 \end{protocol}
 
